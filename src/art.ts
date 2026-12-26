@@ -98,7 +98,12 @@ export function batch(root: T.Group) {
 }
 export function clear(root: Parent) {
   root.traverse((o) => {
-    if (o instanceof T.Mesh || o instanceof T.Sprite || o instanceof T.Points) {
+    if (
+      o instanceof T.Mesh ||
+      o instanceof T.Sprite ||
+      o instanceof T.Points ||
+      o instanceof T.LineSegments
+    ) {
       o.geometry.dispose()
       o.material.map?.dispose()
       o.material.dispose()

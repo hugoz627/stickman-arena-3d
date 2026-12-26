@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Actor, weapon } from './actor'
 import { Stage } from './stage'
-import { Game, colors, contains, type Event } from './game'
+import { Game, colors, contains, dist, type Event } from './game'
 import { group, pi, box, cyl, flat, ring, clear, glow } from './art'
 import { sky } from './sky'
 
@@ -10,7 +10,7 @@ type Effect = {
   life: number
   max: number
   velocity?: T.Vector3
-  kind: 'spark' | 'ring' | 'ghost' | 'line' | 'trail'
+  kind: 'spark' | 'ring' | 'ghost' | 'line' | 'trail' | 'blade'
 }
 type Pickup = { obj: T.Group; model: T.Group; beam: T.Mesh; halo: T.Sprite }
 export class View {
@@ -19,6 +19,7 @@ export class View {
   camera = new T.PerspectiveCamera(38, 1, 0.12, 125)
   renderer: T.WebGLRenderer
   actors: Actor[] = []
+  roster = group(this.world)
   stage!: Stage
   background!: T.Texture
   focus = new T.Vector3()
@@ -57,6 +58,11 @@ export class View {
     this.camera.aspect = innerWidth / innerHeight
     this.distance = 0
   }
+  refreshActors(g: Game) {
+    clear(this.roster)
+    this.lastTips = []
+    this.actors = g.players.map((a) => new Actor(this.roster, a.id))
+  }
   reset(g: Game, title = false) {
     clear(this.world)
     this.effects = []
@@ -68,7 +74,8 @@ export class View {
     this.background?.dispose()
     this.scene.background = this.background = sky(title ? 0 : g.cfg.map, title)
     this.stage = new Stage(this.world, g, title)
-    this.actors = g.players.map((a) => new Actor(this.world, a.id))
+    this.roster = group(this.world)
+    this.refreshActors(g)
     if (title) {
       this.intro = group(this.world)
       glow(this.intro, '#ff941c', 2.74)
@@ -91,22 +98,93 @@ export class View {
   private burst(e: Event) {
     if (['slash', 'smash', 'throw', 'dodge'].includes(e.type)) return
     const wood = e.type === 'wood',
-      big = ['quake', 'parry', 'ko', 'streak'].includes(e.type)
+      big = [
+        'quake',
+        'fire',
+        'bolt',
+        'wall',
+        'rage',
+        'dash',
+        'ultimate',
+        'critical',
+        'parry',
+        'ko',
+        'streak',
+      ].includes(e.type)
     const strong = big || wood || e.type === 'hit'
     const color = wood
       ? '#ec9442'
-      : e.type === 'parry'
+      : ['critical', 'wall', 'fire', 'ultimate', 'parry'].includes(e.type)
         ? '#ffcb14'
         : e.type === 'hit'
           ? '#ffb434'
           : colors[e.id]
-    if (strong) this.shake = big ? 0.21 : 0.104
+    if (strong) this.shake = Math.max(this.shake, big ? 0.21 : 0.104)
     const y = e.type === 'ko' ? Math.max(1, e.y) : e.y
     if (e.type === 'hit' || e.type === 'parry') {
       const obj = group(this.world, e.x, y, e.z + 0.29)
       glow(obj, '#ff9a12', 2.26)
       glow(obj, '#fff7cb', 0.96)
       this.effects.push({ obj, max: 0.22, life: 0.22, kind: 'ghost' })
+    }
+    if (e.type === 'wall') {
+      const smoke = group(this.world, e.x, Math.max(0.4, y - 0.68), e.z)
+      for (let i = 0; i < 8; i++) {
+        const puff = cyl(
+          smoke,
+          flat('#ead5be', 0.33),
+          0.34,
+          0.54,
+          0.54 * Math.sin(i * 2.4),
+          i * 0.16 - 0.35,
+          0.52 * Math.cos(i * 2.4),
+          0.2,
+          6,
+        )
+        puff.rotation.z = i
+      }
+      this.effects.push({ obj: smoke, life: 0.42, max: 0.42, kind: 'ghost' })
+    }
+    if (e.type === 'fire' || e.type === 'bolt') {
+      const bolt = e.type === 'bolt'
+      const obj = group(this.world, e.x, 0.12, e.z)
+      for (let j = 0; j < 12; j++) {
+        const h = bolt ? 1 : 1.9 + Math.random() * 2
+        const x = bolt ? 0.18 * Math.sin(j * 2) : Math.cos(j * 2.4) * j * 0.107
+        const z = bolt ? 0 : Math.sin(j * 2.4) * j * 0.107
+        cyl(
+          obj,
+          flat(bolt ? '#ffffee' : j % 2 ? '#ff5114' : '#ffd649', 0.86),
+          bolt ? 0.11 : 0,
+          h,
+          x,
+          bolt ? j * 0.85 : h / 2,
+          z,
+          bolt ? 0.08 : 0.4,
+          6,
+        ).rotation.z = bolt ? 0.37 * Math.cos(j * 2) : 0.12
+        glow(obj, bolt ? '#a35fff' : '#ff8725', 2.3, x, bolt ? j * 0.85 : h * 0.45, z)
+      }
+      this.effects.push({ obj, life: 0.42, max: 0.42, kind: 'ghost' })
+    }
+    if (e.type === 'ultimate') {
+      for (let i = 0; i < 6; i++) {
+        const obj = ring(
+          this.world,
+          flat(i % 2 ? '#ff6714' : '#fff998', 0.96),
+          6.2 - i * 0.36,
+          0.18 + i * 0.062,
+          e.x,
+          y + i * 0.25,
+          e.z,
+          pi * 1.37,
+        )
+        obj.scale.setScalar(0.14)
+        obj.rotation.z = i * 2.4
+        obj.rotation.x += 0.19 * Math.sin(i * 2.4)
+        this.effects.push({ obj, life: 0.59, max: 0.59, kind: 'blade' })
+      }
+      this.shake = 0.3
     }
     const count = big ? 43 : strong ? 21 : 9
     for (let i = 0; i < count; i++) {
@@ -176,12 +254,12 @@ export class View {
       players.forEach((a) => bounds.expandByPoint(new T.Vector3(a.x, Math.max(0, a.y), a.z)))
       const mid = bounds.getCenter(new T.Vector3()),
         size = bounds.getSize(new T.Vector3())
-      mid.y = 1.15 + mid.y
+      mid.y = (portrait ? 1.15 : g.cfg.map === 3 ? 2.49 : 1.72) + mid.y
       mid.z = mid.z * 0.87 + 0.3
       const zoom = g.ko && g.winner >= 0
       const ending = g.winner >= 0 && g.ko < 0.36
       if (zoom) mid.lerp(new T.Vector3(victim.x, Math.max(0.82, victim.y + 1), victim.z), 0.51)
-      // 特写末段把胜者留在结算卡片旁，兼顾相距很远的出界击飞。
+      // 特写末段把胜者留在结算卡片旁，兼顾相距很远的对手。
       if (ending) {
         const winner = g.players[g.winner]
         mid.set(winner.x + (winner.id % 2 ? -1 : 1) * Math.min(3.5, ratio * 2.18), winner.y + 1.24, winner.z)
@@ -198,7 +276,7 @@ export class View {
       this.distance +=
         (distance - this.distance) * (distance > this.distance ? Math.min(1, smooth * 2) : smooth)
       this.focus.lerp(mid, ending ? 1 - Math.exp(-dt * 10) : smooth)
-      const a = portrait ? 0.62 : 0.481
+      const a = portrait ? 0.54 : 0.352
       camera.position.set(
         this.focus.x,
         this.focus.y + this.distance * Math.sin(a),
@@ -231,7 +309,14 @@ export class View {
         ring(obj, flat('#fffeb5'), 0.82, 0.09)
         const beam = cyl(obj, flat('#fff272', 0.25), 0.48, 12, 0, 6)
         const halo = glow(obj, '#ffb71b', 2.4, 0, 0.69)
-        p = { obj, beam, model: weapon(obj, d.item), halo }
+        const model = d.item <= 4 ? weapon(obj, d.item) : group(obj)
+        if (d.item > 4) {
+          const color = ['#66ff92', '#ffb219', '#ff2779'][d.item - 5]
+          cyl(model, flat(color), 0.44, 0.91, 0, 0, 0, 0.44, 6)
+          ring(model, flat('#fff8dc'), 0.69, 0.074).rotation.x = 0
+          glow(model, color, 3)
+        }
+        p = { obj, beam, model, halo }
         this.pickups.set(d, p)
       }
       const { obj, beam, model, halo } = p
@@ -269,7 +354,21 @@ export class View {
       }
       const ground = g.platforms.find((p) => contains(p, a))
       const knockout = g.ko && a.id === g.victim ? 1 - g.ko / (g.winner >= 0 ? 1.1 : 0.42) : 0
-      actor.update(a, t, dt, ground?.y ?? -0.35, !ground || !contains(ground, a, 1.22), this.title, knockout)
+      let clearance = Infinity
+      for (const b of g.players) {
+        if (a === b || b.dead || Math.abs(b.y - a.y) > 1.25) continue
+        clearance = Math.min(clearance, (2 * dist(a, b)) / (a.scale + b.scale) - 1.1)
+      }
+      actor.update(
+        a,
+        t,
+        dt,
+        ground?.y ?? 0,
+        !ground || !contains(ground, a, 1.22),
+        this.title,
+        knockout,
+        clearance,
+      )
       if (this.title) continue
       if (a.roll > 0 && !a.dead && dt) {
         const ghost = new T.Group()
@@ -339,8 +438,8 @@ export class View {
         obj.position.addScaledVector(velocity, dt)
         velocity.y -= dt * 16
         obj.scale.setScalar(p)
-      } else if (kind === 'ring') {
-        obj.scale.setScalar(1 - p * p)
+      } else if (kind === 'ring' || kind === 'blade') {
+        obj.scale.setScalar(1 - p ** (kind === 'blade' ? 5 : 2))
         ;((obj as T.Mesh).material as T.Material).opacity = p
       } else if (kind === 'trail') {
         ;((obj as T.Mesh).material as T.Material).opacity = 0.56 * p

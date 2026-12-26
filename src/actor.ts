@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { group, mesh, ball, cyl, ring, box, ink, flat, glow, batch, pi, type Parent } from './art'
-import { colors, Fighter, clamp } from './game'
+import { colors, Fighter, clamp, field } from './game'
 const dark = '#111730',
   gold = '#ffb837',
   light = '#fffce0'
@@ -108,6 +108,8 @@ export class Actor {
   barrier: T.Mesh
   pointer: T.Mesh
   equipped = 0
+  armor: T.Group
+  aura: T.Sprite
   constructor(
     parent: T.Group,
     public id: number,
@@ -149,6 +151,19 @@ export class Actor {
     }
     ball(head, trim, 0.14, -0.429, 0.1)
     batch(head)
+    this.armor = group(this.body)
+    for (const s of [-1, 1]) {
+      const shoulder = group(this.armor, 0, 0.68, s * 0.4)
+      shoulder.rotation.x = -s * 0.28
+      cyl(shoulder, dark, 0.28, 0.32, 0, 0, 0, 0.34, 8)
+      cyl(shoulder, gold, 0.35, 0.064, 0, -0.124, 0, 0.35, 8)
+      cyl(shoulder, gold, 0, 0.27, 0, 0.23, 0, 0.14, 6)
+      cyl(this.armor, gold, 0, 0.52, 0, 1.64, s * 0.35, 0.12, 6).rotation.x = s * 0.52
+    }
+    cyl(this.armor, dark, 0.29, 0.45, 0, 0.42, 0, 0.25, 8)
+    cyl(this.armor, gold, 0.49, 0.08, 0, 1.37)
+    box(this.armor, flat('#ffba34'), 0.13, 0.22, 0.22, 0.27, 0.49).rotation.x = 0.785
+    this.aura = glow(this.root, '#ff6922', 3.8, 0, 1)
     this.ribbons = [new Ribbon(parent, color), new Ribbon(parent, color)]
     for (const s of [-1, 1]) {
       const shoulder = group(this.body, 0, 0.675, s * 0.292)
@@ -185,19 +200,28 @@ export class Actor {
     ring(this.mark, flat('#fffcea', 0.91), 0.81, 0.023, 0, 0.013)
     cyl(this.mark, flat(color), 0.22, 0.037, 1.06, 0.012, 0, 0.22, 3).rotation.y = -pi / 6
   }
-  update(a: Fighter, t: number, dt: number, floor: number, danger: boolean, title = false, knockout = 0) {
+  update(
+    a: Fighter,
+    t: number,
+    dt: number,
+    floor: number,
+    danger: boolean,
+    title = false,
+    knockout = 0,
+    clearance = Infinity,
+  ) {
     const active = title || !a.dead || (knockout > 0 && a.y > -1)
     this.root.visible = active
     this.mark.visible = !title && !a.dead
     for (const r of this.ribbons) r.strip.visible = active && knockout < 0.72
     if (!active) return
     this.root.position.set(a.x, a.y, a.z)
-    this.root.scale.setScalar(clamp((1 - knockout) * 4, 0.02, 1))
-    if (knockout) {
-      const fly = new T.Vector3(a.vx, 0, a.vz).normalize().multiplyScalar(knockout * 1.7)
-      fly.y = 1.52 * Math.sin(knockout * pi)
-      this.root.position.add(fly)
-    }
+    this.armor.visible = !!a.maxShield
+    this.aura.visible = !!(a.burn || a.frenzy || a.casting || a.phase === 2 || a.rage >= 100)
+    this.aura.material.opacity = 0.46 + 0.16 * Math.sin(t * 12)
+    this.paints[0].color.set(a.color)
+    this.root.scale.setScalar(a.scale * clamp((1 - knockout) * 4, 0.02, 1))
+    if (knockout) this.root.position.y += 1.52 * Math.sin(knockout * pi)
     const sign = this.id % 2 ? -1 : 1
     const yaw = title ? (sign < 0 ? pi + 0.47 : -0.39) : Math.atan2(-a.face.z, a.face.x)
     this.root.rotation.y +=
@@ -206,18 +230,18 @@ export class Actor {
     this.mark.rotation.y = yaw
     this.mark.position.set(a.x, floor + 0.056, a.z)
     ;(this.pointer.material as T.MeshBasicMaterial).color.set(
-      danger && Math.sin(t * 17) > 0 ? '#ffe352' : colors[a.id],
+      danger && Math.sin(t * 17) > 0 ? '#ffe352' : a.color,
     )
     this.paints.forEach((m) =>
       m.emissive.setScalar(
-        knockout ? 0.06 : a.flash > 0 ? (0.62 * a.flash) / 0.105 : a.immune > 0 ? 0.17 : 0,
+        knockout ? 0.06 : a.flash > 0 ? (0.36 * a.flash) / 0.105 : a.immune > 0 ? 0.17 : 0,
       ),
     )
     const run = Math.min(1, a.speed / 5),
       air = a.floor < 0,
       phase = a.stride
     const swing = a.attack ? 1 - a.attack / a.duration : 0,
-      wind = Math.min(1, a.charge * 4)
+      wind = a.casting ? 1 : Math.min(1, a.charge * 4)
     const cut = Math.sin(pi * swing),
       follow = Math.sin(pi * clamp((swing - 0.12) * 1.5, 0, 1))
     const heavy = a.power && a.attack ? 1 : 0
@@ -241,6 +265,10 @@ export class Actor {
             : 0
     this.body.rotation.z = title ? -0.4 : a.stun ? 0.61 : -0.155 - 0.22 * run + 0.21 * wind - 0.26 * follow
     // 翻转时收腿屈身，让头部沿身体重心外侧划弧。
+    if (!air && !a.roll && !title && !knockout) {
+      // 贴身出拳时减小前倾，头部保持间距，手臂仍能伸到目标。
+      this.body.rotation.z = Math.max(this.body.rotation.z, -Math.max(-0.12, clearance) * 0.39)
+    }
     this.body.rotation.z -= tuck * 0.81
     this.head.position.y = 1.185 - tuck * 0.15
     this.body.rotation.y = title ? -0.28 * sign : sign * (0.16 + 0.37 * wind - 0.54 * follow)
@@ -340,6 +368,18 @@ export class Actor {
           .multiply(new T.Quaternion().setFromEuler(new T.Euler(0, 0, pitch - pi / 2)))
       }
       model.quaternion.copy(orientation)
+    }
+    // 击飞时的旋转以髋部为轴。约束头部与双脚的包围球，避免躯干翻出围墙。
+    if (!title && (a.stun || knockout || a.roll || air)) {
+      const keepInside = (part: T.Group, radius: number) => {
+        const p = part.getWorldPosition(v)
+        const r = radius * this.root.scale.x
+        this.root.position.x += clamp(p.x, -field.w / 2 + r, field.w / 2 - r) - p.x
+        this.root.position.z += clamp(p.z, -field.d / 2 + r, field.d / 2 - r) - p.z
+        this.root.position.y += Math.max(0, r - p.y)
+      }
+      keepInside(this.head, 0.55)
+      for (const leg of this.legs) keepInside(leg.foot, 0.18)
     }
     this.ribbons.forEach((r, i) => r.update(this.head, t, dt, i))
   }

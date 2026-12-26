@@ -34,17 +34,40 @@ export function sky(map: number, title: boolean) {
       ['#295097', '#8794d8', '#ffac89', '#ffe8af', '#ad94bc', '#476fb2', '#243269'],
       ['#242145', '#8b3548', '#ff763c', '#ffbc5e', '#ff5821', '#8d2030', '#301832'],
       ['#161454', '#393398', '#8e47d2', '#f875c3', '#4e3390', '#241452', '#0f1040'],
+      ['#140f36', '#351744', '#7a244d', '#d9485d', '#6a2849', '#3b245a', '#120f24'],
     ][map]
     colors.forEach((color, i) => g.addColorStop([0, 0.12, 0.245, 0.37, 0.56, 0.82, 1][i], color))
     c.fillStyle = g
     c.fillRect(0, 0, 2048, 1280)
     const x = title ? 1450 : 1024,
-      y = title ? 446 : 302
+      y = title ? 446 : map === 3 ? 269 : 224
     const halo = c.createRadialGradient(x, y, 10, x, y, 650)
-    halo.addColorStop(0, map === 2 ? '#fa7fff' : '#fff8bb')
+    halo.addColorStop(0, map === 3 ? '#ff291b' : map === 2 ? '#fa7fff' : '#fff8bb')
     halo.addColorStop(1, '#ff766000')
     c.fillStyle = halo
     c.fillRect(0, 0, 2048, 1280)
+    if (map === 3) {
+      disc(c, x, y, 108, '#ff2c46')
+      disc(c, x, y, 101, '#ff7357')
+      for (let i = 0; i < 38; i++) {
+        c.fillStyle = '#f6506255'
+        const x = r() * 2080,
+          y = r() * 470
+        poly(c, [x - 170, y, x + 20, y - 7, x + 167, y, x, y + 5])
+      }
+      for (let i = 0; i < 360; i++) disc(c, r() * 2048, r() * 430, 1.4 * r(), '#ffd68c')
+      for (const layer of [0, 1]) {
+        const outline: number[] = []
+        for (let j = 0; j <= 2048; j += 16) {
+          const h = 310 + layer * 90 + 59 * Math.sin(j / 108) + 26 * Math.cos(j / 51) - r() * 15
+          outline.push(j, h)
+          if (j === 448 || j === 1584) tower(c, j, h - 10, 1.02, '#391e46')
+        }
+        c.fillStyle = layer ? '#291b40' : '#582543'
+        poly(c, [0, 1280, ...outline, 2048, 1280])
+      }
+      return
+    }
     if (map !== 1) {
       c.shadowColor = map ? '#ff52dd' : '#fff4a1'
       c.shadowBlur = 50

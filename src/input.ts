@@ -15,6 +15,7 @@ map(0, {
   roll: 'ShiftLeft ShiftRight KeyU',
   block: 'KeyL',
   pick: 'KeyE',
+  ultimate: 'KeyH',
 })
 map(1, {
   left: 'ArrowLeft',
@@ -27,6 +28,7 @@ map(1, {
   block: 'KeyP Numpad3',
   roll: 'Semicolon Numpad0',
   pick: 'Period',
+  ultimate: 'Numpad4 Quote',
 })
 export class Inputs {
   held = [new Set<string>(), new Set<string>()]

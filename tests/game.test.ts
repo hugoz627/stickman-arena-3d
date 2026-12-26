@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { Game, tick, records, decide, dist, type Command } from '../src/game'
+import { Game, tick, belts, records, decide, dist, type Command } from '../src/game'
 const match = (map = 0, mode = 0, seed = 0) =>
   new Game({ map, mode, local: true, level: 1 }, undefined, () => seed)
 function run(g: Game, seconds: number, first: Command = {}, second: Command = {}) {
@@ -65,16 +65,27 @@ describe('对战动作与伤害', () => {
     expect(g.winner).toBe(0)
     expect(g.result).toBe(true)
   })
-  it('走出边缘后允许短暂回场，持续坠落才出局', () => {
-    const g = match(),
-      a = g.players[0]
-    a.x = -7.98
-    run(g, 0.1, { x: -1 })
-    expect(a.y).toBeLessThan(0)
-    expect(a.dead).toBe(false)
-    run(g, 0.7)
-    expect(a.dead).toBe(true)
-    expect(g.winner).toBe(1)
+  it.each([0, 1, 2, 3])('场地 %i 向四边冲刺、翻滚、跳跃均被实体墙挡住', (map) => {
+    for (const dir of [
+      { x: -1, z: 0 },
+      { x: 1, z: 0 },
+      { x: 0, z: -1 },
+      { x: 0, z: 1 },
+    ]) {
+      const g = match(map),
+        a = g.players[0]
+      a.x = dir.x * 7.4
+      a.z = dir.z * 4.45
+      g.step([{ ...dir, roll: true }])
+      run(g, 0.54, dir)
+      g.step([{ ...dir, jump: true }])
+      run(g, 1, dir)
+      expect(a.y).toBe(0)
+      expect(a.hp).toBe(100)
+      expect(Math.abs(a.x)).toBeLessThan(8)
+      expect(Math.abs(a.z)).toBeLessThan(5)
+      expect(g.winner).toBe(-1)
+    }
   })
   it('二段跳不能连续三跳，落地恢复跳数', () => {
     const g = match(),
@@ -193,15 +204,19 @@ describe('装备与地形', () => {
     run(h, 0.33)
     expect(h.players[1].vx).toBeGreaterThan(10)
   })
-  it('光圈弹跳超过普通跳跃，天台额外加速', () => {
-    for (const map of [0, 2]) {
-      const g = match(map),
-        a = g.players[0]
-      Object.assign(a, g.pads[0])
-      g.step([])
-      expect(a.vy).toBeGreaterThan(10)
-      expect(a.boost > 0).toBe(map === 2)
-    }
+  it('武馆弹跳垫起跳，霓虹加速带只提升地面速度', () => {
+    const g = match(),
+      h = match(2)
+    Object.assign(g.players[0], g.pads[0])
+    g.step([])
+    expect(g.players[0].vy).toBeGreaterThan(10)
+    const a = h.players[0]
+    Object.assign(a, belts[0])
+    run(h, 0.2, { x: 1 })
+    expect(a.y).toBe(0)
+    expect(a.speed).toBeGreaterThan(8)
+    run(h, 1.7, { x: 1 })
+    expect(a.speed).toBeLessThan(6)
   })
   it('木柱阻挡移动，轻击保留，重击碎裂', () => {
     const g = match(),
@@ -220,29 +235,12 @@ describe('装备与地形', () => {
     expect(g.posts.length).toBe(3)
     expect(g.events.some((e) => e.type === 'wood')).toBe(true)
   })
-  it('落在钢台后跟随平台升降，不悬空或穿透', () => {
-    const g = match(1),
-      a = g.players[0]
-    a.x = 0
-    a.z = 4.55
-    a.y = 2
-    a.floor = -1
-    run(g, 0.56)
-    expect(a.floor).toBe(1)
-    const start = a.y
-    run(g, 0.6)
-    expect(a.y).toBeGreaterThan(start)
-    expect(a.y).toBe(g.platforms[1].y)
-    run(g, 1.4)
-    expect(a.y).toBeLessThan(start)
-    expect(a.y).toBe(g.platforms[1].y)
-  })
 })
 describe('赛制与记录', () => {
   it('决斗打满五局，先胜三场夺冠', () => {
     const g = match()
     for (let i = 0; i < 5; i++) {
-      g.players[i % 2].x = 14
+      g.players[i % 2].hp = 0
       run(g, 1.2)
       expect(g.over).toBe(i === 4)
       g.next()
@@ -259,7 +257,7 @@ describe('赛制与记录', () => {
         const a = g.players[i]
         a.last = 0
         a.credit = 3
-        a.x = 15
+        a.hp = 0
         run(g, 2.18)
         expect(g.players[i].lives).toBe(2 - j)
         if (j < 2) expect(g.players[i].immune).toBeGreaterThan(0)
@@ -305,7 +303,7 @@ describe('赛制与记录', () => {
   })
 })
 describe('电脑判断', () => {
-  it('进阶以上主动从边缘撤回，即使对手在崖外', () => {
+  it('进阶以上被推到边界外时主动撤回', () => {
     const g = match(1),
       [a, b] = g.players
     a.x = 8.2
@@ -389,7 +387,7 @@ describe('边界交互', () => {
     expect(hero.hp).toBeLessThan(100)
     expect(ally.hp).toBe(ally.maxHp)
   })
-  it('霓虹天台在道场第二次空投前已补给第二件武器', () => {
+  it('霓虹广场在道场第二次空投前已补给第二件武器', () => {
     const rooftop = match(2),
       dojo = match()
     run(rooftop, 8)

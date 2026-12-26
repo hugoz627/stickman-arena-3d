@@ -89,11 +89,22 @@ export class Sound {
         n(1100, 100, 0.35, 0.77, 'noise')
         n(143, 41, 0.22, 0.51)
         break
+      case 'wall':
+        n(222, 38, 0.31, 0.86, 'triangle')
+        n(1500, 58, 0.44, 0.92, 'noise')
+        n(770, 260, 0.19, 0.26, 'square', 0.045)
+        break
+      case 'critical':
       case 'hit':
       case 'wood':
         n(132, 43, 0.21, 0.8)
         n(2305, 314, 0.23, 0.78, 'noise')
         break
+      case 'ultimate':
+      case 'rage':
+      case 'fire':
+      case 'bolt':
+      case 'dash':
       case 'quake':
       case 'ko':
         n(159, 32, 0.62, 0.9)

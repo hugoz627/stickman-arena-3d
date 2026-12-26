@@ -1,4 +1,6 @@
 const paths: Record<string, string> = {
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0110 0v3m-5 4v3"/>',
+  bolt: '<path d="M14 2 3 14h8l-1 8 11-13h-8z"/>',
   swords: '<path d="m3 3 4 1 13 15-1 1L4 7ZM14 19l5-5M16 8l3-4 3-1-1 4-3 3M9 14l-6 6 1 1 6-6m-6-2 7 7"/>',
   group:
     '<circle cx="12" cy="7" r="3"/><path d="M6 21v-3a6 6 0 0112 0v3M5 6a3 3 0 000 6m14-6a3 3 0 010 6M1 20v-2q0-3 3-4m19 6v-2q0-3-3-4"/>',
